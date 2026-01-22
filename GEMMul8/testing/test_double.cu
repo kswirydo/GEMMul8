@@ -318,8 +318,10 @@ void accuracy_check(std::string &deviceName, std::string &dateTime) {
     cudaFree(work_gpu);
     cudaFree(work_gemm);
     cublasDestroy(handle);
+#if defined(CUBLAS_VERSION_1300u2)
     cublasDestroy(handle_ozaki1);
     cudaStreamDestroy(stream);
+#endif
     cudaDeviceReset();
     outFile.close();
 }
@@ -1560,8 +1562,10 @@ void flops_ozaki1_check(std::string &deviceName, std::string &dateTime) {
 
     delete[] work_cpu;
     cudaFree(work_gpu);
+#if defined(CUBLAS_VERSION_1300u2)
     cublasDestroy(handle_ozaki1);
     cudaStreamDestroy(stream);
+#endif
     cudaDeviceReset();
     outFile.close();
 }

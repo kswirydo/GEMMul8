@@ -56,6 +56,11 @@
     #define cudaSuccess                            hipSuccess
     #define cudaDataType                           hipDataType
     #define cudaGetErrorString                     hipGetErrorString
+    #define cudaDeviceReset                        hipDeviceReset
+    #define cudaStreamDestroy                      hipStreamDestroy
+    #define cudaStream_t                           hipStream_t
+    #define cudaStreamCreateWithFlags              hipStreamCreateWithFlags
+    #define cudaStreamNonBlocking                  hipStreamNonBlocking
 
     #define cuComplex              hipFloatComplex
     #define cuFloatComplex         hipFloatComplex

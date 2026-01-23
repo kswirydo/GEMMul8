@@ -1,3 +1,20 @@
 /GEMMul8/.vscode
 *.sh
 *.json
+
+# Build artifacts
+*.o
+*.so
+*.a
+*.dylib
+/GEMMul8/lib/
+
+# Test executables
+/GEMMul8/testing/test_float
+/GEMMul8/testing/test_double
+/GEMMul8/testing/test_float_complex
+/GEMMul8/testing/test_double_complex
+/GEMMul8/testing/hipcc_version
+
+# Test results
+/GEMMul8/testing/*.csv

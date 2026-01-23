@@ -16,5 +16,3 @@
 /GEMMul8/testing/test_double_complex
 /GEMMul8/testing/hipcc_version
 
-# Test results
-/GEMMul8/testing/*.csv

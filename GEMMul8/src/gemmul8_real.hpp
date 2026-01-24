@@ -188,6 +188,16 @@ __inline__ std::vector<double> gemm(
             while (rem > 0) {
                 size_t nn = (rem <= 12288) ? rem : blk;
 
+#if defined(__HIPCC__)
+                // Use rocblas directly to bypass hipBLASLt
+                gemmul8_rocblas::int8_gemm_ex(handle, CUBLAS_OP_T, CUBLAS_OP_N,
+                             ldc32i, nn, lda8i,
+                             &one,
+                             A8i + i * sizeA, lda8i,
+                             B8i + i * sizeB + offset * ldb8i, ldb8i,
+                             &zero,
+                             C32i + i * sizeC + offset * ldc32i, ldc32i);
+#else
                 cublasGemmEx(handle, CUBLAS_OP_T, CUBLAS_OP_N,
                              ldc32i, nn, lda8i,
                              &one,
@@ -196,6 +206,7 @@ __inline__ std::vector<double> gemm(
                              &zero,
                              C32i + i * sizeC + offset * ldc32i, CUDA_R_32I, ldc32i,
                              CUBLAS_COMPUTE_32I, CUBLAS_GEMM_DEFAULT);
+#endif
 
                 offset += nn;
                 rem -= nn;
@@ -231,6 +242,16 @@ __inline__ std::vector<double> gemm(
             while (rem > 0) {
                 size_t nn = (rem <= 12288) ? rem : blk;
 
+#if defined(__HIPCC__)
+                // Use rocblas directly to bypass hipBLASLt
+                gemmul8_rocblas::int8_gemm_ex(handle, CUBLAS_OP_T, CUBLAS_OP_N,
+                             ldc32i, nn, lda8i,
+                             &one,
+                             A8i + i * sizeA, lda8i,
+                             B8i + i * sizeB + offset * ldb8i, ldb8i,
+                             &zero,
+                             C32i + offset * ldc32i, ldc32i);
+#else
                 cublasGemmEx(handle, CUBLAS_OP_T, CUBLAS_OP_N,
                              ldc32i, nn, lda8i,
                              &one,
@@ -239,6 +260,7 @@ __inline__ std::vector<double> gemm(
                              &zero,
                              C32i + offset * ldc32i, CUDA_R_32I, ldc32i,
                              CUBLAS_COMPUTE_32I, CUBLAS_GEMM_DEFAULT);
+#endif
 
                 offset += nn;
                 rem -= nn;

@@ -86,7 +86,7 @@ FLAGS := -std=c++20 -O3
 FLAGS += -ffp-contract=off
 FLAGS += -Wno-unused-result -Wno-unused-command-line-argument
 FLAGS += -DOCML_BASIC_ROUNDED_OPERATIONS
-LIBS := -lamd_smi -lamdhip64 -lhipblas -ldl
+LIBS := -lamd_smi -lamdhip64 -lhipblas -lrocblas -ldl
 ARCH := --offload-arch=$(GPU_ARCH)
 
 endif

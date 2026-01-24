@@ -108,7 +108,7 @@ GPU_MEM_MB := $(shell amd-smi static --vram --csv | awk -F, "NR==2 {print \$$4}"
 
 # compiler & flags
 COMPILER := hipcc
-LIBS := -lamd_smi -lamdhip64 -lhipblas -ldl -Wl,../lib/libgemmul8.a
+LIBS := -lamd_smi -lamdhip64 -lhipblas -lrocblas -ldl -Wl,../lib/libgemmul8.a
 FLAGS := -std=c++20 -O3 -I../include
 FLAGS += -ffp-contract=off
 FLAGS += -Wno-unused-result -Wno-unused-command-line-argument

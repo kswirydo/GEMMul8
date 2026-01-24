@@ -4,8 +4,15 @@
 #include <cstdlib>
 #include <dlfcn.h>
 #include <iostream>
+#include <mutex>
 #include <string>
 #include <unordered_map>
+
+// For rocblas_dgemm interception on ROCm
+#ifdef __HIP_PLATFORM_AMD__
+#include <rocblas/rocblas.h>
+#include <hipblas/hipblas.h>
+#endif
 
 // NOTE: skip_scalA/B rely on pointer identity; actual A/B contents are not verified.
 //       Use GEMMUL8_SKIP_SCALE_* only when A/B data are unchanged.
@@ -1097,3 +1104,151 @@ extern "C" cublasStatus_t cublasGemmEx(
 
 #endif
 }
+
+// =======================
+// Hook: rocblas_dgemm (ROCm-specific)
+// =======================
+#ifdef __HIP_PLATFORM_AMD__
+
+namespace {
+// Separate hipblas handle for rocblas interception
+static std::unordered_map<int, hipblasHandle_t> g_hipblas_handles;
+static std::mutex g_hipblas_mutex;
+
+static hipblasHandle_t get_hipblas_handle() {
+    int device;
+    hipGetDevice(&device);
+    
+    std::lock_guard<std::mutex> lock(g_hipblas_mutex);
+    auto it = g_hipblas_handles.find(device);
+    if (it != g_hipblas_handles.end()) {
+        return it->second;
+    }
+    
+    hipblasHandle_t handle;
+    hipblasCreate(&handle);
+    g_hipblas_handles[device] = handle;
+    return handle;
+}
+} // namespace
+
+extern "C" rocblas_status rocblas_dgemm(
+    rocblas_handle handle,
+    rocblas_operation transa, rocblas_operation transb,
+    rocblas_int m, rocblas_int n, rocblas_int k,
+    const double *alpha,
+    const double *A, rocblas_int lda,
+    const double *B, rocblas_int ldb,
+    const double *beta,
+    double *C, rocblas_int ldc
+) {
+    if (m <= 0 || n <= 0 || k <= 0) return rocblas_status_success;
+    if (!A || !B || !C) return rocblas_status_invalid_pointer;
+
+    unsigned num_moduli;
+    bool fastmode;
+    bool extra_workspace;
+    get_env_d(num_moduli, fastmode, extra_workspace);
+
+    // If emulation disabled, call real rocblas_dgemm
+    if (num_moduli < 2u || 20u < num_moduli) {
+        using gemm_t = rocblas_status (*)(rocblas_handle, rocblas_operation, rocblas_operation,
+                                          rocblas_int, rocblas_int, rocblas_int,
+                                          const double*, const double*, rocblas_int,
+                                          const double*, rocblas_int,
+                                          const double*, double*, rocblas_int);
+        static gemm_t real_gemm = (gemm_t)dlsym(RTLD_NEXT, "rocblas_dgemm");
+        if (!real_gemm) return rocblas_status_internal_error;
+        return real_gemm(handle, transa, transb, m, n, k, alpha, A, lda, B, ldb, beta, C, ldc);
+    }
+
+    // Get our managed hipblas handle
+    hipblasHandle_t hipHandle = get_hipblas_handle();
+    
+    // Sync stream from rocblas to hipblas
+    hipStream_t stream;
+    rocblas_get_stream(handle, &stream);
+    hipblasSetStream(hipHandle, stream);
+
+    // Convert operation types
+    cublasOperation_t opA = (transa == rocblas_operation_none) ? CUBLAS_OP_N : 
+                            (transa == rocblas_operation_transpose) ? CUBLAS_OP_T : CUBLAS_OP_C;
+    cublasOperation_t opB = (transb == rocblas_operation_none) ? CUBLAS_OP_N : 
+                            (transb == rocblas_operation_transpose) ? CUBLAS_OP_T : CUBLAS_OP_C;
+
+    // Allocate workspace
+    size_t wsizeA, wsizeB;
+    size_t wsize;
+    if (extra_workspace)
+        wsize = gemmul8::workSize<false, true>(m, n, k, num_moduli, skip_scalA_switch, skip_scalB_switch, &wsizeA, &wsizeB);
+    else
+        wsize = gemmul8::workSize<false, false>(m, n, k, num_moduli, skip_scalA_switch, skip_scalB_switch, &wsizeA, &wsizeB);
+    
+    void *work = nullptr;
+    cublasStatus_t status = get_work(hipHandle, wsize, &work);
+    if (status != CUBLAS_STATUS_SUCCESS) return rocblas_status_memory_error;
+
+    int8_t *workA = reinterpret_cast<int8_t *>(work);
+    const size_t offsetA = max(max_workSizeA, wsizeA);
+    const size_t offsetB = max(max_workSizeB, wsizeB);
+    int8_t *workB = workA + offsetA;
+    int8_t *workC = workB + offsetB;
+
+    // Check for scaling skip
+    bool skip_scalA = false;
+    bool skip_scalB = false;
+    Info_t &info_pre = last_info[hipHandle];
+    if (info_pre.num_moduli == num_moduli && info_pre.k == k && info_pre.Type == 'D' && info_pre.fastmode == fastmode) {
+        if (skip_scalA_switch && info_pre.workA == workA && info_pre.A == A && info_pre.m == m && info_pre.lda == lda && info_pre.op_A == opA) {
+            skip_scalA = true;
+        }
+        if (skip_scalB_switch && info_pre.workB == workB && info_pre.B == B && info_pre.n == n && info_pre.ldb == ldb && info_pre.op_B == opB) {
+            skip_scalB = true;
+        }
+    }
+
+    // Call gemmul8
+    if (extra_workspace) {
+        gemmul8::gemm<double, true>(hipHandle,
+                                    opA, opB, m, n, k,
+                                    alpha, A, lda, B, ldb,
+                                    beta, C, ldc,
+                                    num_moduli, fastmode,
+                                    reinterpret_cast<void *>(workC),
+                                    reinterpret_cast<void *>(workA),
+                                    reinterpret_cast<void *>(workB),
+                                    skip_scalA_switch, skip_scalB_switch,
+                                    skip_scalA, skip_scalB);
+    } else {
+        gemmul8::gemm<double, false>(hipHandle,
+                                     opA, opB, m, n, k,
+                                     alpha, A, lda, B, ldb,
+                                     beta, C, ldc,
+                                     num_moduli, fastmode,
+                                     reinterpret_cast<void *>(workC),
+                                     reinterpret_cast<void *>(workA),
+                                     reinterpret_cast<void *>(workB),
+                                     skip_scalA_switch, skip_scalB_switch,
+                                     skip_scalA, skip_scalB);
+    }
+
+    // Update cache
+    info_pre.num_moduli = num_moduli;
+    info_pre.op_A = opA;
+    info_pre.op_B = opB;
+    info_pre.m = m;
+    info_pre.n = n;
+    info_pre.k = k;
+    info_pre.lda = lda;
+    info_pre.ldb = ldb;
+    info_pre.A = A;
+    info_pre.B = B;
+    info_pre.workA = workA;
+    info_pre.workB = workB;
+    info_pre.Type = 'D';
+    info_pre.fastmode = fastmode;
+
+    return rocblas_status_success;
+}
+
+#endif // __HIP_PLATFORM_AMD__

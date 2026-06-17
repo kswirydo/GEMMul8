@@ -1,0 +1,22 @@
+# GEMMul8 build environment — NVIDIA GB300
+# Captured: 2026-06-17
+
+GPU              : NVIDIA GB300
+Compute Cap.     : 10.3  (GPU_ARCH=103)
+Architecture     : aarch64 (ARM64)
+CPU threads      : 144
+
+CUDA toolkit     : /usr/local/cuda-13.1
+NVCC version     : 13.1.115 (release 13.1)
+CUDA driver      : 595.58.03
+CUDA runtime     : 13.1 (reported by nvidia-smi as 13.2 driver API)
+
+Host compiler    : g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+
+Build flags used :
+  BACKEND=cuda
+  CUDA_PATH=/usr/local/cuda-13.1
+  GPU_ARCH=103
+
+Note: GPU_ARCH=auto also works on this system (nvidia-smi reports 10.3,
+      which the Makefile converts to 103 via tr -d '.').

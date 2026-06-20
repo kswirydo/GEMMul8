@@ -34,7 +34,7 @@ void scaling_symm_hemm_launch(
         stream, n, A, lda, partial_amax, partial_sum, amaxA, sumA);
 
     calc_sft_sym_colwise<T, BACKEND, NUM_MODULI, UPLO>
-        <<<n, threads_fast, 0, stream>>>(
+        <<<n, threads_fast<BACKEND>, 0, stream>>>(
             n, A, lda, sftA, amaxA, sumA);
 
     if constexpr (HERM) {

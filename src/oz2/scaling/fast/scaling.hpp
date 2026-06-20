@@ -73,14 +73,14 @@ void scaling(
             if (op_A == CUBLAS_OP_T) {
 
                 scaling_colwise<T, BACKEND, NUM_MODULI, UPLO, DIAG, false>
-                    <<<rows_A, threads_fast, 0, stream>>>(
+                    <<<rows_A, threads_fast<BACKEND>, 0, stream>>>(
                         cols_A, A, lda, A_lo, lda_lo >> 2, incA_lo >> 2, sftA);
 
             } else {
 
                 constexpr bool CONJ = (common::isComplex<T>) ? true : false;
                 scaling_colwise<T, BACKEND, NUM_MODULI, UPLO, DIAG, CONJ>
-                    <<<rows_A, threads_fast, 0, stream>>>(
+                    <<<rows_A, threads_fast<BACKEND>, 0, stream>>>(
                         cols_A, A, lda, A_lo, lda_lo >> 2, incA_lo >> 2, sftA);
             }
         }
@@ -94,7 +94,7 @@ void scaling(
 
             // A: rows_A x cols_A -> A_lo: rows_A x cols_A
             scaling_colwise<T, BACKEND, NUM_MODULI, UPLO, DIAG, false>
-                <<<cols_A, threads_fast, 0, stream>>>(
+                <<<cols_A, threads_fast<BACKEND>, 0, stream>>>(
                     rows_A, A, lda, A_lo, lda_lo >> 2, incA_lo >> 2, sftA);
 
         } else {
